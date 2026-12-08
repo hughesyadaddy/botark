@@ -188,7 +188,7 @@ WatchGrokBotTranscriptsRequest
 - `ListGrokBotAgents` / `CreateGrokBotAgent` / `CreateGrokBotTemporalAgent` / `UpdateGrokBotAgent` / `DeleteGrokBotAgent`
 - Roster 本地缓存字段（节选）：`id, name, description, harness, visibility, avatarShape, avatarColor, voiceId, isGroup, memberIds, path(/home/box/sand-data/agents/<id>/store.db), lastEntry, lastMessageId, unreadCount, …`
 
-- 头像字段（0.79.3）：`GrokBotAgent` 携带 `avatar_shape` / `avatar_color` / `avatar_version`（可选）/ `avatar_url`（可选）。BotArk 解析为 `GrokAgentSummary.avatarUrl/avatarVersion`；图片字节由本地 `getAgentAvatar` IPC 返回（`{dataUrl, version}`，仅接受 `data:` 内联），不随 roster 下发。请求头带 `x-sand-slim-avatars: 1`（SLIM_AVATARS）以保持名单精简。
+- 头像字段（0.78.1）：`GrokBotAgent` 携带 `avatar_shape` / `avatar_color` / `avatar_version`（可选）/ `avatar_url`（可选）。BotArk 解析为 `GrokAgentSummary.avatarUrl/avatarVersion`（目前仅解析、未消费）；图片字节由本地 `getAgentAvatar` IPC 返回（`{dataUrl, version}`，仅接受 `data:` 内联），不随 roster 下发。`x-sand-slim-avatars: 1`（SLIM_AVATARS）仅由 node-agent-coordinator 网关客户端（`/api/<cmd>`）发送，桌面 Connect 基础头不发送。
 
 **重要**：服务端 `ListGrokBotAgents` 返回后，客户端会丢掉「本地 temporal 缓存里有、但服务端名单没有」的行（`harness === "temporal"` 过滤）。**只改 `.blob` 无法持久化伪造 Bot。**
 
@@ -358,7 +358,7 @@ Host capabilities 缓存示例：
 
 1. **真实请求头与双轨鉴权**：
    - 真实 `User-Agent`: `Mozilla/5.0 ... AppleWebKit/537.36 (KHTML, like Gecko) Sand/0.79.3 Safari/537.36`（无 `Chrome/` / `Electron/` 伪装，无 `sec-fetch-*`）。
-   - 必带请求头：`x-cursor-client-type: "sand"`、`x-cursor-client-version: "0.79.3"`、`x-sand-box-namespace: "prod"`、`x-sand-slim-avatars: 1`、`x-cursor-checksum`、`x-cursor-timezone`、`x-request-id`、`x-ghost-mode`。
+   - 必带请求头：`x-cursor-client-type: "sand"`、`x-cursor-client-version: "0.79.3"`、`x-sand-box-namespace: "prod"`、`x-cursor-checksum`、`x-cursor-timezone`、`x-request-id`、`x-ghost-mode`。
    - 支持 WorkOS Sand PKCE 轮询（`/auth/poll` + `/oauth/token`）、**xAI Identity OAuth2**（`xaiAccessToken` + `${xaiIssuer}/oauth2/token`）以及 **API Key 兑换**（`POST /auth/exchange_user_api_key`）。
    - 全链路走单账号 `proxyFetch`，Bearer Token 严格隔离在 Electron 主进程 `safeStorage`，不再向 Renderer 暴露。
 2. **账号级常驻 `WatchGrokBotTranscripts` 多路复用流（12 种帧）**：

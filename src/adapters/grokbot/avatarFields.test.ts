@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { extractAgents } from './GrokBotAdapter'
 
 describe('extractAgents avatar fields', () => {
-  it('reads avatar_shape/avatar_color/avatar_version/avatar_url from a real 0.79.3 agent row', () => {
+  it('reads avatar_shape/avatar_color/avatar_version/avatar_url from a hand-made agent row', () => {
     const [agent] = extractAgents({
       agents: [
         {

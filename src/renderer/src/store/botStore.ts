@@ -2335,7 +2335,7 @@ export const useBotStore = create<BotHubState>()(
                 : prev.name,
             description: agent.description ?? prev.description,
             ...(agent.avatarShape ? { avatarShape: agent.avatarShape } : {}),
-            ...(agent.avatarColor ? { avatarColor: agent.avatarColor } : {}),
+            ...(agent.avatarColor ? { avatarColor: agent.avatarColor } : {})
           }
           adapter.bindConversationAgent?.(prev.id, agent.id, accountId)
         } else {
@@ -2361,7 +2361,7 @@ export const useBotStore = create<BotHubState>()(
             selectedAgentId: agent.id,
             description: agent.description ?? prev.description,
             ...(agent.avatarShape ? { avatarShape: agent.avatarShape } : {}),
-            ...(agent.avatarColor ? { avatarColor: agent.avatarColor } : {}),
+            ...(agent.avatarColor ? { avatarColor: agent.avatarColor } : {})
           }
           botsToHydrate.push({ botId: prev.id, agentId: agent.id })
         } else {
