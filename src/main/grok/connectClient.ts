@@ -883,6 +883,50 @@ export class GrokConnectClient {
     }
   }
 
+  /**
+   * Streams an agent attachment in chunks via `UploadGrokBotAgentAttachmentChunk`
+   * (Grok Bot.app v1.7.0) and returns the server path once fully received.
+   */
+  async uploadAgentAttachment(req: {
+    agentId: string
+    sessionId?: string
+    fileName: string
+    bytes: Buffer
+    chunkSize?: number
+  }, signal?: AbortSignal): Promise<{ path: string; receivedBytes: number }> {
+    const uploadId = randomUUID()
+    const totalSize = req.bytes.byteLength
+    const sha256Hex = createHash('sha256').update(req.bytes).digest('hex')
+    const chunkSize = Math.max(1, req.chunkSize ?? 8 * 1024 * 1024)
+    let receivedBytes = 0
+    let path = ''
+    for (let offset = 0; offset < totalSize; offset += chunkSize) {
+      const slice = req.bytes.subarray(offset, Math.min(offset + chunkSize, totalSize))
+      const res = await this.unary<Record<string, unknown>, Record<string, unknown>>(
+        'UploadGrokBotAgentAttachmentChunk',
+        {
+          agent_id: req.agentId,
+          upload_id: uploadId,
+          file_name: req.fileName,
+          offset: String(offset),
+          total_size: String(totalSize),
+          data: slice.toString('base64'),
+          ...(offset === 0 ? { sha256_hex: sha256Hex } : {}),
+          ...(req.sessionId ? { session_id: req.sessionId } : {})
+        },
+        'grokbot',
+        signal
+      )
+      receivedBytes = Number(
+        res['receivedBytes'] ?? res['received_bytes'] ?? offset + slice.byteLength
+      )
+      const resPath = res['path']
+      if (typeof resPath === 'string' && resPath.trim() !== '') path = resPath
+    }
+    if (!path) throw new Error('UploadGrokBotAgentAttachmentChunk returned no path')
+    return { path, receivedBytes }
+  }
+
   resolveAttachmentReads(req: { agentId: string; sessionId?: string; paths: string[] }, signal?: AbortSignal) {
     return this.unary<Record<string, unknown>, Record<string, unknown>>(
       'ResolveGrokBotAttachmentReads',

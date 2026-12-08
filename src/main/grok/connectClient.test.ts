@@ -629,3 +629,47 @@ describe('Grok attachment upload abort (v1.7.0)', () => {
     expect(aborted[0]).toContain('/AbortGrokBotAttachmentUpload')
   })
 })
+
+
+describe('Grok agent attachment chunked upload (v1.7.0)', () => {
+  it('streams chunks via UploadGrokBotAgentAttachmentChunk and returns the path', async () => {
+    const chunks: Array<Record<string, unknown>> = []
+    const client = new GrokConnectClient({
+      fetchImpl: (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input)
+        if (url.endsWith('/UploadGrokBotAgentAttachmentChunk')) {
+          const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+          chunks.push(body)
+          const offset = Number(body['offset'])
+          const received = offset + Buffer.from(String(body['data']), 'base64').byteLength
+          return new Response(
+            JSON.stringify({
+              receivedBytes: received,
+              ...(received === 4 ? { path: 'store://agent-1/a.bin' } : {})
+            }),
+            { status: 200 }
+          )
+        }
+        throw new Error(`Unexpected URL ${url}`)
+      }) as typeof fetch,
+      auth: { accessToken: 'tok_redacted_test', machineId: 'machine-1' }
+    })
+
+    const out = await client.uploadAgentAttachment({
+      agentId: 'agent-1',
+      fileName: 'a.bin',
+      bytes: Buffer.from([1, 2, 3, 4]),
+      chunkSize: 2
+    })
+
+    expect(out.path).toBe('store://agent-1/a.bin')
+    expect(out.receivedBytes).toBe(4)
+    expect(chunks).toHaveLength(2)
+    expect(chunks[0]!['upload_id']).toBe(chunks[1]!['upload_id'])
+    expect(chunks[0]!['offset']).toBe('0')
+    expect(Buffer.from(String(chunks[0]!['data']), 'base64')).toEqual(Buffer.from([1, 2]))
+    expect(chunks[1]!['offset']).toBe('2')
+    expect(Buffer.from(String(chunks[1]!['data']), 'base64')).toEqual(Buffer.from([3, 4]))
+    expect(chunks[0]!['sha256_hex']).toBeTypeOf('string')
+  })
+})
