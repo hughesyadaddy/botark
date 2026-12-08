@@ -26,8 +26,8 @@ export const GROK_SERVICES: Record<GrokServiceId, string> = {
   ai: 'aiserver.v1.AiService'
 }
 
-/** Match Grok Bot.app 1.7.0 sand client identity (`main-core.cjs`). */
-export const GROK_SAND_CLIENT_VERSION = '1.7.0'
+/** Match Grok Bot.app 0.79.3 sand client identity (`main-core.cjs`). */
+export const GROK_SAND_CLIENT_VERSION = '0.79.3'
 
 /** Upper bound for a single Connect envelope payload on `WatchGrokBotTranscripts`. */
 export const MAX_WATCH_FRAME_BYTES = 4 * 1024 * 1024
@@ -183,15 +183,11 @@ export function buildGrokConnectHeaders(opts: GrokConnectClientOptions): Record<
     'x-cursor-client-type': 'sand',
     'x-cursor-client-version': clientVersion,
     'x-cursor-client-os': clientOs,
-    'x-cursor-client-arch': process.arch === 'x64' ? 'x64' : 'arm64',
-    'x-cursor-client-device-type': 'desktop',
     'x-ghost-mode': opts.ghostMode === true ? 'true' : 'false',
     'x-request-id': reqId,
-    'x-amzn-trace-id': `Root=${reqId}`,
     'x-cursor-timezone': opts.timeZone || defaultTimeZone(),
     'x-sand-box-namespace': opts.boxNamespace || 'prod',
-    'x-cursor-client-source': 'sand-desktop',
-    'x-cursor-client-app': '0.1.0'
+    'x-cursor-client-source': 'sand'
   }
   if (opts.auth.teamId) headers['x-cursor-team-id'] = String(opts.auth.teamId)
   const machineId = opts.auth.machineId?.trim()
