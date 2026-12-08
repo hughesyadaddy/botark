@@ -22,6 +22,36 @@ import {
   type Unsubscribe
 } from '../types'
 
+function asObject(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined
+}
+
+function firstString(value: unknown, ...keys: string[]): string | undefined {
+  const obj = asObject(value)
+  if (!obj) return undefined
+  for (const key of keys) {
+    const v = obj[key]
+    if (typeof v === 'string' && v.length > 0) return v
+  }
+  return undefined
+}
+
+/** Resolve an avatar image link from the agent row and its nested AvatarLinks/AvatarImage. */
+function avatarImageField(raw: Record<string, unknown>, keys: string[]): string | undefined {
+  const direct = firstString(raw, ...keys)
+  if (direct) return direct
+  const links = asObject(raw['AvatarLinks'] ?? raw['avatarLinks'] ?? raw['avatar_links'])
+  if (!links) return undefined
+  const inLinks = firstString(links, ...keys)
+  if (inLinks) return inLinks
+  const image = asObject(
+    links['AvatarImage'] ?? links['avatarImage'] ?? links['avatar_image'] ?? links['avatar']
+  )
+  return firstString(image, ...keys)
+}
+
 function mapAgent(raw: Record<string, unknown>): GrokAgentSummary {
   return {
     id: String(raw['agentId'] ?? raw['agent_id'] ?? raw['legacyAgentId'] ?? raw['id'] ?? ''),
@@ -41,6 +71,9 @@ function mapAgent(raw: Record<string, unknown>): GrokAgentSummary {
         : typeof raw['avatar_color'] === 'string'
           ? raw['avatar_color']
           : undefined,
+    avatarDataUrl: avatarImageField(raw, ['avatarDataUrl', 'avatar_data_url']),
+    avatarUrl: avatarImageField(raw, ['avatar_url', 'avatarUrl']),
+    profilePictureUrl: avatarImageField(raw, ['profilePictureUrl', 'profile_picture_url']),
     voiceId:
       typeof raw['voiceId'] === 'string'
         ? raw['voiceId']
@@ -58,6 +91,7 @@ function mapAgent(raw: Record<string, unknown>): GrokAgentSummary {
     awaitingUserResponse: Boolean(raw['awaitingUserResponse'] ?? raw['awaiting_user_response'])
   }
 }
+
 
 export function extractAgents(payload: unknown): GrokAgentSummary[] {
   if (!payload || typeof payload !== 'object') return []

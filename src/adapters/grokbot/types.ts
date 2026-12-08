@@ -10,6 +10,12 @@ export interface GrokAgentSummary {
   visibility?: string
   avatarShape?: string
   avatarColor?: string
+  /** Optional avatar photo as a data URL (inline image payload). */
+  avatarDataUrl?: string
+  /** Optional avatar image URL (`avatar_url` / `AvatarLinks`). */
+  avatarUrl?: string
+  /** Optional profile picture URL. */
+  profilePictureUrl?: string
   voiceId?: string
   isGroup?: boolean
   unreadCount?: number
