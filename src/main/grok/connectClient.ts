@@ -1,10 +1,10 @@
 /**
- * Main-process ConnectRPC client for Grok Bot 0.79.3 (`aiserver.v1.*`).
+ * Main-process ConnectRPC client for Grok Bot 0.78.5 (`aiserver.v1.*`).
  * Runs in Electron main (Node fetch via per-account `proxyFetch`) so the
  * renderer never hits api2 CORS and never leaks the host's real IP.
  *
- * Matches Grok Bot.app 0.79.3 (`main-core.cjs` `X3` / `cwe` / `T_`):
- * - UA: `Mozilla/5.0 (...) AppleWebKit/537.36 (KHTML, like Gecko) Sand/0.79.3 Safari/537.36`
+ * Matches Grok Bot.app 0.78.5 (`main-core.cjs` `X3` / `cwe` / `T_`):
+ * - UA: `Mozilla/5.0 (...) AppleWebKit/537.36 (KHTML, like Gecko) Sand/0.78.5 Safari/537.36`
  * - `x-sand-box-namespace: prod` (always present unless overridden)
  * - `x-cursor-checksum`: 6-byte timestamp XOR obfuscation + `machineId`
  * - Supports `GrokBotService` (464 RPCs), `SandBoxService` (55), `AgentStoreService` (25),
@@ -26,13 +26,19 @@ export const GROK_SERVICES: Record<GrokServiceId, string> = {
   ai: 'aiserver.v1.AiService'
 }
 
-/** Match Grok Bot.app 0.79.3 sand client identity (`main-core.cjs`). */
-export const GROK_SAND_CLIENT_VERSION = '0.79.3'
+/**
+ * Client version sent as `x-cursor-client-version` and in the `Sand/<version>` UA.
+ * The real client never hardcodes this: `main-core.cjs` sets
+ * `SAND_CLIENT_APP_VERSION = app.getVersion()` from its own `package.json`
+ * (0.78.1 installed, 0.78.5 in the extracted bundle). Pinned to the verified
+ * on-disk build; override via `GrokConnectClientOptions.clientVersion`.
+ */
+export const GROK_SAND_CLIENT_VERSION = '0.78.5'
 
 /** Upper bound for a single Connect envelope payload on `WatchGrokBotTranscripts`. */
 export const MAX_WATCH_FRAME_BYTES = 4 * 1024 * 1024
 
-/** Protobuf enum values from `0.79.3` `proto.cjs`. */
+/** Protobuf enum values from `0.78.5` `proto.cjs`. */
 export const GROK_USER_MESSAGE_INITIATOR = {
   UNSPECIFIED: 0,
   USER: 1,
@@ -144,7 +150,7 @@ export function approximateCursorChecksum(machineId: string): string {
   return globalChecksumFn(machineId)
 }
 
-/** Exact UA from Grok Bot.app 0.79.3 `main-core.cjs` `cwe(e)` (no Chrome/Electron tokens). */
+/** Exact UA from Grok Bot.app 0.78.5 `main-core.cjs` `cwe(e)` (no Chrome/Electron tokens). */
 export function sandUserAgent(
   clientOs: string,
   clientVersion: string = GROK_SAND_CLIENT_VERSION
@@ -301,7 +307,7 @@ export class GrokConnectClient {
   }
 
   /**
-   * Proto-accurate `SendGrokBotUserMessage` (0.79.3):
+   * Proto-accurate `SendGrokBotUserMessage` (0.78.5):
    * - `initiator`: 1 (`GROK_BOT_USER_MESSAGE_INITIATOR_USER`)
    * - `source`: 1 (`GROK_BOT_MESSAGE_SOURCE_DESKTOP`)
    * - `send_source`: 1 (`GROK_BOT_SEND_SOURCE_CHAT`)

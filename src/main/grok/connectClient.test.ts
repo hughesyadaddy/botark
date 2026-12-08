@@ -18,11 +18,11 @@ function encodeConnectFrame(flag: number, payload: unknown): Buffer {
   return Buffer.concat([header, body])
 }
 
-describe('GrokConnectClient (Sand 0.79.3 wire protocol)', () => {
-  it('builds authentic Sand/0.79.3 User-Agent without fake Chrome/Electron suffixes', () => {
-    const ua = sandUserAgent('darwin', '0.79.3')
+describe('GrokConnectClient (Sand 0.78.5 wire protocol)', () => {
+  it('builds authentic Sand/0.78.5 User-Agent without fake Chrome/Electron suffixes', () => {
+    const ua = sandUserAgent('darwin', '0.78.5')
     expect(ua).toBe(
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Sand/0.79.3 Safari/537.36'
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Sand/0.78.5 Safari/537.36'
     )
     expect(ua).not.toContain('Chrome/')
     expect(ua).not.toContain('Electron/')
@@ -35,7 +35,7 @@ describe('GrokConnectClient (Sand 0.79.3 wire protocol)', () => {
     expect(checksum.slice(0, checksum.length - machineId.length)).toHaveLength(8)
   })
 
-  it('sends Sand 0.79.3 headers, x-sand-box-namespace: prod, and valid SendGrokBotUserMessage enum', async () => {
+  it('sends Sand 0.78.5 headers, x-sand-box-namespace: prod, and valid SendGrokBotUserMessage enum', async () => {
     const calls: Array<{ url: string; init: RequestInit }> = []
     const mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: String(input), init: init ?? {} })

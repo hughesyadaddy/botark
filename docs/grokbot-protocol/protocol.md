@@ -355,8 +355,8 @@ Host capabilities 缓存示例：
 ## 10. `0.79.3` 全协议升级与 BotArk 落地清单（2026-11-11）
 
 1. **真实请求头与双轨鉴权**：
-   - 真实 `User-Agent`: `Mozilla/5.0 ... AppleWebKit/537.36 (KHTML, like Gecko) Sand/0.79.3 Safari/537.36`（无 `Chrome/` / `Electron/` 伪装，无 `sec-fetch-*`）。
-   - 必带请求头：`x-cursor-client-type: "sand"`、`x-cursor-client-version: "0.79.3"`、`x-sand-box-namespace: "prod"`、`x-cursor-checksum`、`x-request-id`、`x-ghost-mode`。`x-cursor-timezone` 仅在 `SendGrokBotUserMessage` 且设备时区为有效非 UTC 时区时携带（对应 `main-core.cjs` 的 `sendableDeviceTimeZone`/`xV`）。
+   - 真实 `User-Agent`: `Mozilla/5.0 ... AppleWebKit/537.36 (KHTML, like Gecko) Sand/0.78.5 Safari/537.36`（无 `Chrome/` / `Electron/` 伪装，无 `sec-fetch-*`）。
+   - 必带请求头：`x-cursor-client-type: "sand"`、`x-cursor-client-version: "0.78.5"`、`x-sand-box-namespace: "prod"`、`x-cursor-checksum`、`x-request-id`、`x-ghost-mode`。`x-cursor-timezone` 仅在 `SendGrokBotUserMessage` 且设备时区为有效非 UTC 时区时携带（对应 `main-core.cjs` 的 `sendableDeviceTimeZone`/`xV`）。
    - 支持 WorkOS Sand PKCE 轮询（`/auth/poll` + `/oauth/token`）、**xAI Identity OAuth2**（`xaiAccessToken` + `${xaiIssuer}/oauth2/token`）以及 **API Key 兑换**（`POST /auth/exchange_user_api_key`）。
    - 全链路走单账号 `proxyFetch`，Bearer Token 严格隔离在 Electron 主进程 `safeStorage`，不再向 Renderer 暴露。
 2. **账号级常驻 `WatchGrokBotTranscripts` 多路复用流（12 种帧）**：
