@@ -75,6 +75,11 @@ describe('GrokConnectClient (Sand 0.79.3 wire protocol)', () => {
     expect(headers['x-cursor-team-id']).toBe('team-42')
     expect(headers['x-cursor-client-source']).toBe('sand-desktop')
     expect(headers['x-cursor-client-app']).toBeUndefined()
+    expect(headers['x-amzn-trace-id']).toBeUndefined()
+    expect(headers['x-cursor-client-arch']).toBeUndefined()
+    expect(headers['x-cursor-client-device-type']).toBeUndefined()
+    expect(headers['accept']).toBeUndefined()
+    expect(headers['accept-language']).toBeUndefined()
     expect(headers['sec-fetch-site']).toBeUndefined()
 
     const body = JSON.parse(String(calls[0]!.init.body)) as Record<string, unknown>

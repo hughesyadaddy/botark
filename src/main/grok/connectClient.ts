@@ -160,11 +160,14 @@ export function sandUserAgent(
   return `Mozilla/5.0 ${osUa} AppleWebKit/537.36 (KHTML, like Gecko) Sand/${clientVersion} Safari/537.36`
 }
 
-function defaultTimeZone(): string {
+/** Mirrors `sendableDeviceTimeZone` (`xV`) in `main-core.cjs`: undefined for invalid or UTC zones. */
+export function sendableDeviceTimeZone(tz?: string): string | undefined {
+  if (!tz || tz.length === 0) return undefined
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+    const resolved = new Intl.DateTimeFormat('en-US', { timeZone: tz }).resolvedOptions().timeZone
+    return resolved === 'UTC' ? undefined : tz
   } catch {
-    return 'UTC'
+    return undefined
   }
 }
 
@@ -176,8 +179,6 @@ export function buildGrokConnectHeaders(opts: GrokConnectClientOptions): Record<
   const headers: Record<string, string> = {
     'content-type': 'application/json',
     'connect-protocol-version': '1',
-    accept: 'application/json',
-    'accept-language': 'en-US,en;q=0.9',
     authorization: `Bearer ${opts.auth.accessToken}`,
     'user-agent': sandUserAgent(clientOs, clientVersion),
     'x-cursor-client-type': 'sand',
@@ -185,7 +186,6 @@ export function buildGrokConnectHeaders(opts: GrokConnectClientOptions): Record<
     'x-cursor-client-os': clientOs,
     'x-ghost-mode': opts.ghostMode === true ? 'true' : 'false',
     'x-request-id': reqId,
-    'x-cursor-timezone': opts.timeZone || defaultTimeZone(),
     'x-sand-box-namespace': opts.boxNamespace || 'prod',
     'x-cursor-client-source': 'sand-desktop'
   }
@@ -226,7 +226,8 @@ export class GrokConnectClient {
     method: string,
     body: TReq,
     service: GrokServiceId = 'grokbot',
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    extraHeaders?: Record<string, string>
   ): Promise<TRes> {
     const svcName = GROK_SERVICES[service] ?? GROK_SERVICE
     const url = `${this.baseUrl}/${svcName}/${method}`
@@ -244,7 +245,7 @@ export class GrokConnectClient {
         const deadline = AbortSignal.timeout(25_000)
         const res = await this.fetchImpl(url, {
           method: 'POST',
-          headers: buildGrokConnectHeaders(this.opts),
+          headers: { ...buildGrokConnectHeaders(this.opts), ...extraHeaders },
           body: JSON.stringify(body ?? {}),
           signal: signal ? AbortSignal.any([signal, deadline]) : deadline
         })
@@ -335,7 +336,13 @@ export class GrokConnectClient {
       source: GROK_MESSAGE_SOURCE.DESKTOP,
       send_source: GROK_SEND_SOURCE.CHAT,
       renders_mcp_elicitation_forms: true
-    }, 'grokbot', signal)
+    }, 'grokbot', signal, this.sendMessageTimezoneHeader())
+  }
+
+  /** `x-cursor-timezone` is only sent on SendGrokBotUserMessage, and only for a valid non-UTC zone (`main-app.cjs`). */
+  private sendMessageTimezoneHeader(): Record<string, string> | undefined {
+    const tz = sendableDeviceTimeZone(this.opts.timeZone)
+    return tz ? { 'x-cursor-timezone': tz } : undefined
   }
 
   getSendStatus(req: { agentId: string; messageId: string; sessionId?: string }, signal?: AbortSignal) {
