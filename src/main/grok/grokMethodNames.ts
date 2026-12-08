@@ -1,6 +1,9 @@
 /**
- * GrokBotService RPC method names extracted from Grok Bot.app 0.78.1
- * (`app.asar` `dist/electron-main/proto.cjs`, 332 methods).
+ * GrokBot-named GrokBotService RPC method names extracted from Grok Bot.app
+ * 0.78.1 (`app.asar` `dist/electron-main/proto.cjs`). This is the 332-method
+ * subset whose names contain "GrokBot", not the full service table (414
+ * methods in that build - the other 82 are named like `EnsureSandBox`,
+ * `VoiceCallHarnessSession`, `BeginOnePasswordConnection`, `ListPasskeys`).
  * Source list: docs/grokbot-protocol/samples/grokbot_service_methods.txt
  * Names only: request/response field shapes are not part of the extraction.
  */

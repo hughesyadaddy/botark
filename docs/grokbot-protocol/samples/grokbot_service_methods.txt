@@ -1,4 +1,4 @@
-Grok Bot.app 0.78.1 GrokBotService RPC methods (extracted from app.asar proto.cjs)
+Grok Bot.app 0.78.1 GrokBot-named RPC method subset: 332 of 414 GrokBotService methods (extracted from app.asar proto.cjs)
 
 AbortGrokBotAttachmentUpload
 AcceptGrokBotAgentAccessInvite

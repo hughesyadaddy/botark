@@ -8,7 +8,7 @@ function setup() {
 }
 
 describe('GrokBotService method names (0.78.1)', () => {
-  it('has 332 unique methods and rejects unknown names', () => {
+  it('has 332 unique GrokBot-named methods and rejects unknown names', () => {
     expect(GROK_BOT_METHODS).toHaveLength(332)
     expect(new Set(GROK_BOT_METHODS).size).toBe(332)
     expect(isGrokBotMethod('ShareGrokBotAgentInPlace')).toBe(true)
@@ -32,6 +32,17 @@ describe('createGrokTypedRpc', () => {
     const { unary, rpc } = setup()
     await rpc.sharing.shareAgentInPlace({ agentId: 'real', extra: { agent_id: 'spoof' } })
     expect(unary.mock.calls[0]![1]).toEqual({ agent_id: 'real' })
+  })
+
+  it('sends Admin getAgentDefinition with agent_ref, not agent_id', async () => {
+    const { unary, rpc } = setup()
+    await rpc.admin.getAgentDefinition({ agentId: 'a1', extra: { identity_only: true } })
+    expect(unary).toHaveBeenCalledWith(
+      'AdminGetGrokBotAgentDefinition',
+      { identity_only: true, agent_ref: 'a1' },
+      'grokbot',
+      undefined
+    )
   })
 
   it('passes unscoped bodies through and forwards the abort signal', async () => {
