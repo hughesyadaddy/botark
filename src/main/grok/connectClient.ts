@@ -582,10 +582,19 @@ export class GrokConnectClient {
     )
 
     const mode = parseAttachmentUploadMode(begin['mode'])
-    const refusal = parseAttachmentUploadRefusal(begin['refusal'])
+    const refusalRaw = begin['refusal']
+    // Fail safe: any present refusal other than UNSPECIFIED means refused. A
+    // value we cannot parse (a future 0.79.3+ refusal code) is also refused,
+    // never silently treated as accepted.
+    const refusalIsUnspecified =
+      refusalRaw == null ||
+      refusalRaw === 0 ||
+      refusalRaw === '0' ||
+      refusalRaw === '' ||
+      refusalRaw === 'UNSPECIFIED' ||
+      refusalRaw === 'GROK_BOT_ATTACHMENT_UPLOAD_REFUSAL_UNSPECIFIED'
     const isRefused =
-      mode === GROK_BOT_ATTACHMENT_UPLOAD_MODE.REFUSED ||
-      (refusal !== undefined && refusal !== GROK_BOT_ATTACHMENT_UPLOAD_REFUSAL.UNSPECIFIED)
+      mode === GROK_BOT_ATTACHMENT_UPLOAD_MODE.REFUSED || !refusalIsUnspecified
     if (isRefused) {
       throw new Error(
         `Grok attachment upload refused: ${String(begin['refusal'] ?? begin['mode'] ?? '')}`
@@ -801,8 +810,12 @@ export class GrokConnectClient {
   }
 
   /**
-   * Streams an agent attachment in chunks via `UploadGrokBotAgentAttachmentChunk`
-   * (Grok Bot.app 0.79.3) and returns the server path once fully received.
+   * Streams an agent attachment in chunks via `UploadGrokBotAgentAttachmentChunk`.
+   *
+   * This RPC exists in `proto.cjs` but has no caller in the 0.78.1/0.78.5
+   * bundles (the app uploads via presigned PUT — see `uploadAttachment`), so
+   * `received_bytes` semantics are unverified and this helper is additive
+   * surface that is not wired into the send path.
    */
   async uploadAgentAttachment(req: {
     agentId: string
@@ -816,7 +829,10 @@ export class GrokConnectClient {
     }
     const uploadId = randomUUID()
     const totalSize = req.bytes.byteLength
+    // `sha256_hex` is the whole-file hash, sent once on the first chunk.
     const sha256Hex = createHash('sha256').update(req.bytes).digest('hex')
+    // 4 MiB default matches the app's own read chunk (`4 * 1024 * 1024` in
+    // main-app.cjs); callers may override but should stay reasonable.
     const chunkSize = Math.max(1, req.chunkSize ?? 4 * 1024 * 1024)
     let receivedBytes = 0
     let path = ''
@@ -839,10 +855,14 @@ export class GrokConnectClient {
       )
       const receivedRaw = res['receivedBytes'] ?? res['received_bytes']
       receivedBytes = typeof receivedRaw === 'number' ? receivedRaw : Number(receivedRaw)
-      const expected = offset + slice.byteLength
-      if (!Number.isFinite(receivedBytes) || receivedBytes !== expected) {
+      // `UploadGrokBotAgentAttachmentChunk` has no caller in the 0.78.1/0.78.5
+      // bundles, so cumulative-vs-per-chunk semantics of `received_bytes` are
+      // unverified. Only sanity-check the final chunk (that bytes arrived);
+      // the server's own SIZE_MISMATCH refusal catches a genuinely short upload.
+      const isLastChunk = offset + slice.byteLength >= totalSize
+      if (isLastChunk && (!Number.isFinite(receivedBytes) || receivedBytes <= 0)) {
         throw new Error(
-          `UploadGrokBotAgentAttachmentChunk received ${String(receivedRaw)} bytes, expected ${expected}`
+          `UploadGrokBotAgentAttachmentChunk reported no bytes received on the final chunk`
         )
       }
       const resPath = res['path']

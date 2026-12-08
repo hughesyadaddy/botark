@@ -496,6 +496,22 @@ describe('Grok attachment upload refusal branch (0.79.3 enum)', () => {
       })
     ).rejects.toThrow(/refused/)
   })
+
+  it('treats an unparseable future refusal code as refused (fail safe)', async () => {
+    const client = new GrokConnectClient({
+      fetchImpl: (async () =>
+        new Response(JSON.stringify({ mode: 0, refusal: 99 }), { status: 200 })) as typeof fetch,
+      auth: { accessToken: 'tok_redacted_test', machineId: 'machine-1' }
+    })
+
+    await expect(
+      client.uploadAttachment({
+        agentId: 'agent-1',
+        fileName: 'big.png',
+        bytes: Buffer.from([1, 2, 3])
+      })
+    ).rejects.toThrow(/refused/)
+  })
 })
 
 
@@ -604,11 +620,11 @@ describe('Grok agent attachment chunked upload (0.79.3)', () => {
           const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
           chunks.push(body)
           const offset = Number(body['offset'])
-          const received = offset + Buffer.from(String(body['data']), 'base64').byteLength
+          const received = Buffer.from(String(body['data']), 'base64').byteLength
           return new Response(
             JSON.stringify({
               receivedBytes: received,
-              ...(received === 4 ? { path: 'store://agent-1/a.bin' } : {})
+              ...(offset + received === 4 ? { path: 'store://agent-1/a.bin' } : {})
             }),
             { status: 200 }
           )
@@ -626,7 +642,9 @@ describe('Grok agent attachment chunked upload (0.79.3)', () => {
     })
 
     expect(out.path).toBe('store://agent-1/a.bin')
-    expect(out.receivedBytes).toBe(4)
+    // The fake server reports a per-chunk (non-cumulative) count on purpose:
+    // the client must tolerate it rather than abort on a cumulative assumption.
+    expect(out.receivedBytes).toBe(2)
     expect(chunks).toHaveLength(2)
     expect(chunks[0]!['upload_id']).toBe(chunks[1]!['upload_id'])
     expect(chunks[0]!['offset']).toBe('0')
@@ -656,7 +674,7 @@ describe('Grok agent attachment chunked upload (0.79.3)', () => {
     expect(calls).toHaveLength(0)
   })
 
-  it('fails when the server reports a short received_bytes count', async () => {
+  it('fails when the final chunk reports no bytes received', async () => {
     const client = new GrokConnectClient({
       fetchImpl: (async (input: string | URL | Request) => {
         const url = String(input)
@@ -675,6 +693,6 @@ describe('Grok agent attachment chunked upload (0.79.3)', () => {
         bytes: Buffer.from([1, 2, 3, 4]),
         chunkSize: 2
       })
-    ).rejects.toThrow(/received 0 bytes, expected 2/)
+    ).rejects.toThrow(/no bytes received/)
   })
 })
