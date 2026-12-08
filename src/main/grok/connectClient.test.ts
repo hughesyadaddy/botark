@@ -438,7 +438,7 @@ describe('multipart attachment upload concurrency', () => {
 })
 
 
-describe('Grok attachment upload mode and refusal (0.79.3)', () => {
+describe('Grok attachment upload mode and refusal (0.78.5)', () => {
   it('parses numeric and JSON-name upload modes', () => {
     expect(parseAttachmentUploadMode(0)).toBe(GROK_BOT_ATTACHMENT_UPLOAD_MODE.UNSPECIFIED)
     expect(parseAttachmentUploadMode(1)).toBe(GROK_BOT_ATTACHMENT_UPLOAD_MODE.USE_BOX)
@@ -474,7 +474,7 @@ describe('Grok attachment upload mode and refusal (0.79.3)', () => {
 })
 
 
-describe('Grok attachment upload refusal branch (0.79.3 enum)', () => {
+describe('Grok attachment upload refusal branch (0.78.5 enum)', () => {
   it('rejects when Begin returns a refused mode by JSON enum name', async () => {
     const client = new GrokConnectClient({
       fetchImpl: (async () =>
@@ -515,7 +515,7 @@ describe('Grok attachment upload refusal branch (0.79.3 enum)', () => {
 })
 
 
-describe('Grok attachment upload abort (0.79.3)', () => {
+describe('Grok attachment upload abort (0.78.5)', () => {
   it('calls AbortGrokBotAttachmentUpload when the caller cancels mid-upload', async () => {
     const aborted: Array<{ url: string; body: Record<string, unknown> }> = []
     const controller = new AbortController()
@@ -610,7 +610,7 @@ describe('Grok attachment upload abort (0.79.3)', () => {
 })
 
 
-describe('Grok agent attachment chunked upload (0.79.3)', () => {
+describe('Grok agent attachment chunked upload (0.78.5)', () => {
   it('streams chunks via UploadGrokBotAgentAttachmentChunk and returns the path', async () => {
     const chunks: Array<Record<string, unknown>> = []
     const client = new GrokConnectClient({

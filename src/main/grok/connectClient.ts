@@ -64,7 +64,7 @@ export const GROK_CARD_ANSWER_KIND: Record<string, number> = {
   ESCALATE: 8
 }
 
-/** Grok Bot.app 0.79.3 `GrokBotAttachmentUploadMode` (`proto.cjs`). */
+/** Grok Bot.app 0.78.5 `GrokBotAttachmentUploadMode` (`proto.cjs`). */
 export const GROK_BOT_ATTACHMENT_UPLOAD_MODE = {
   UNSPECIFIED: 0,
   USE_BOX: 1,
@@ -107,7 +107,7 @@ export function parseAttachmentUploadMode(value: unknown): GrokBotAttachmentUplo
   return undefined
 }
 
-/** Grok Bot.app 0.79.3 `GrokBotAttachmentUploadRefusal` (`proto.cjs`). */
+/** Grok Bot.app 0.78.5 `GrokBotAttachmentUploadRefusal` (`proto.cjs`). */
 export const GROK_BOT_ATTACHMENT_UPLOAD_REFUSAL = {
   UNSPECIFIED: 0,
   TOO_LARGE: 1,
@@ -584,7 +584,7 @@ export class GrokConnectClient {
     const mode = parseAttachmentUploadMode(begin['mode'])
     const refusalRaw = begin['refusal']
     // Fail safe: any present refusal other than UNSPECIFIED means refused. A
-    // value we cannot parse (a future 0.79.3+ refusal code) is also refused,
+    // value we cannot parse (a future 0.78.5+ refusal code) is also refused,
     // never silently treated as accepted.
     const refusalIsUnspecified =
       refusalRaw == null ||
