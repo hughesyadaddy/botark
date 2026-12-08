@@ -31,16 +31,6 @@ import { markStalledReply, replyWatchdog } from './replyWatchdog'
 export { poolAccountIds, PROXY_POOL_PLATFORMS, proxyPoolArgsForAccounts, uniqueBotName } from './botNaming'
 export { cancelPlatformTurn } from './platformCancel'
 
-/** Resolve the Grok bot avatar image to render, preferring the inline data URL. */
-function grokAvatarImage(agent?: {
-  avatarDataUrl?: string
-  avatarUrl?: string
-  profilePictureUrl?: string
-}): string | undefined {
-  if (!agent) return undefined
-  return agent.avatarDataUrl ?? agent.avatarUrl ?? agent.profilePictureUrl
-}
-
 let sourceAccounts: BotHubState['accounts'] | undefined
 let persistedAccounts: BotHubState['accounts'] = {}
 
@@ -1846,9 +1836,6 @@ export const useBotStore = create<BotHubState>()(
               name: string
               avatarShape?: string
               avatarColor?: string
-              avatarDataUrl?: string
-              avatarUrl?: string
-              profilePictureUrl?: string
             }>
             bindConversationAgent?: (c: string, a: string, accId?: string) => void
           }
@@ -1863,7 +1850,6 @@ export const useBotStore = create<BotHubState>()(
         ...(prevAgentId && changed ? { activeSessionId: undefined } : {}),
         ...(matchedAgent?.avatarShape ? { avatarShape: matchedAgent.avatarShape } : {}),
         ...(matchedAgent?.avatarColor ? { avatarColor: matchedAgent.avatarColor } : {}),
-        ...(grokAvatarImage(matchedAgent) ? { avatar: grokAvatarImage(matchedAgent) } : {}),
         ...(botBefore.name === 'Grok Bot' && matchedAgent?.name ? { name: matchedAgent.name } : {})
       }
       if (!shallow(botBefore, nextBot)) {
@@ -2197,9 +2183,6 @@ export const useBotStore = create<BotHubState>()(
                 description?: string
                 avatarShape?: string
                 avatarColor?: string
-                avatarDataUrl?: string
-                avatarUrl?: string
-                profilePictureUrl?: string
               }>
             >
             listCachedAgents?: (id: string) => Array<{
@@ -2208,9 +2191,6 @@ export const useBotStore = create<BotHubState>()(
               description?: string
               avatarShape?: string
               avatarColor?: string
-              avatarDataUrl?: string
-              avatarUrl?: string
-              profilePictureUrl?: string
             }>
             bindConversationAgent?: (convId: string, agentId: string, accId?: string) => void
           }
@@ -2356,7 +2336,6 @@ export const useBotStore = create<BotHubState>()(
             description: agent.description ?? prev.description,
             ...(agent.avatarShape ? { avatarShape: agent.avatarShape } : {}),
             ...(agent.avatarColor ? { avatarColor: agent.avatarColor } : {}),
-            ...(grokAvatarImage(agent) ? { avatar: grokAvatarImage(agent) } : {})
           }
           adapter.bindConversationAgent?.(prev.id, agent.id, accountId)
         } else {
@@ -2383,7 +2362,6 @@ export const useBotStore = create<BotHubState>()(
             description: agent.description ?? prev.description,
             ...(agent.avatarShape ? { avatarShape: agent.avatarShape } : {}),
             ...(agent.avatarColor ? { avatarColor: agent.avatarColor } : {}),
-            ...(grokAvatarImage(agent) ? { avatar: grokAvatarImage(agent) } : {})
           }
           botsToHydrate.push({ botId: prev.id, agentId: agent.id })
         } else {
@@ -2395,7 +2373,6 @@ export const useBotStore = create<BotHubState>()(
             emoji: '🤖',
             ...(agent.avatarShape ? { avatarShape: agent.avatarShape } : {}),
             ...(agent.avatarColor ? { avatarColor: agent.avatarColor } : {}),
-            ...(grokAvatarImage(agent) ? { avatar: grokAvatarImage(agent) } : {}),
             selectedAgentId: agent.id,
             description: agent.description ?? '',
             platformId: 'grok',

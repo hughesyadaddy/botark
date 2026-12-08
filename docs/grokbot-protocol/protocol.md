@@ -188,7 +188,7 @@ WatchGrokBotTranscriptsRequest
 - `ListGrokBotAgents` / `CreateGrokBotAgent` / `CreateGrokBotTemporalAgent` / `UpdateGrokBotAgent` / `DeleteGrokBotAgent`
 - Roster 本地缓存字段（节选）：`id, name, description, harness, visibility, avatarShape, avatarColor, voiceId, isGroup, memberIds, path(/home/box/sand-data/agents/<id>/store.db), lastEntry, lastMessageId, unreadCount, …`
 
-- 头像图片（v1.7.0）：Agent 另带 `avatar_url` / `avatarUrl`、`avatarDataUrl`、`profilePictureUrl`，或嵌套的 `AvatarLinks`（`AvatarImage`）。BotArk 解析为 `GrokAgentSummary.avatarDataUrl/avatarUrl/profilePictureUrl`，`Bot.avatar` 取 `avatarDataUrl ?? avatarUrl ?? profilePictureUrl`，缺失时回退到 `avatarShape`/`avatarColor` 字形。请求头带 `x-sand-slim-avatars: 1`（SLIM_AVATARS）以保持名单精简。
+- 头像字段（0.79.3）：`GrokBotAgent` 携带 `avatar_shape` / `avatar_color` / `avatar_version`（可选）/ `avatar_url`（可选）。BotArk 解析为 `GrokAgentSummary.avatarUrl/avatarVersion`；图片字节由本地 `getAgentAvatar` IPC 返回（`{dataUrl, version}`，仅接受 `data:` 内联），不随 roster 下发。请求头带 `x-sand-slim-avatars: 1`（SLIM_AVATARS）以保持名单精简。
 
 **重要**：服务端 `ListGrokBotAgents` 返回后，客户端会丢掉「本地 temporal 缓存里有、但服务端名单没有」的行（`harness === "temporal"` 过滤）。**只改 `.blob` 无法持久化伪造 Bot。**
 
