@@ -64,7 +64,7 @@ export const GROK_CARD_ANSWER_KIND: Record<string, number> = {
   ESCALATE: 8
 }
 
-/** Grok Bot.app v1.7.0 `GrokBotAttachmentUploadMode` (`proto.cjs`). */
+/** Grok Bot.app 0.79.3 `GrokBotAttachmentUploadMode` (`proto.cjs`). */
 export const GROK_BOT_ATTACHMENT_UPLOAD_MODE = {
   UNSPECIFIED: 0,
   USE_BOX: 1,
@@ -107,7 +107,7 @@ export function parseAttachmentUploadMode(value: unknown): GrokBotAttachmentUplo
   return undefined
 }
 
-/** Grok Bot.app v1.7.0 `GrokBotAttachmentUploadRefusal` (`proto.cjs`). */
+/** Grok Bot.app 0.79.3 `GrokBotAttachmentUploadRefusal` (`proto.cjs`). */
 export const GROK_BOT_ATTACHMENT_UPLOAD_REFUSAL = {
   UNSPECIFIED: 0,
   TOO_LARGE: 1,
@@ -160,89 +160,6 @@ export function parseAttachmentUploadRefusal(value: unknown): GrokBotAttachmentU
     return ATTACHMENT_UPLOAD_REFUSAL_BY_NAME[value.trim()]
   }
   return undefined
-}
-
-export interface GrokBotAttachmentUploadRequestTarget {
-  url: string
-  headers: Record<string, string>
-  expiresAtMs?: number
-}
-
-export interface GrokBotAttachmentUploadPart {
-  partNumber: number
-  offsetBytes: number
-  sizeBytes: number
-  target: GrokBotAttachmentUploadRequestTarget | null
-}
-
-export interface GrokBotAttachmentUploadPartChecksum {
-  partNumber: number
-  checksumSha256: string
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-  return value as Record<string, unknown>
-}
-
-function toFiniteNumber(value: unknown): number | undefined {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
-  if (typeof value === 'string' && value.trim() !== '') {
-    const n = Number(value)
-    return Number.isFinite(n) ? n : undefined
-  }
-  return undefined
-}
-
-function toStringValue(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() !== '' ? value : undefined
-}
-
-/** Decode `GrokBotAttachmentUploadRequestTarget` (signed URL + optional headers). */
-export function decodeGrokBotAttachmentUploadRequestTarget(
-  raw: unknown
-): GrokBotAttachmentUploadRequestTarget | null {
-  const r = asRecord(raw)
-  if (!r) return null
-  const url = toStringValue(r['url'])
-  if (!url) return null
-  const headers: Record<string, string> = {}
-  const headersRaw = asRecord(r['headers'])
-  if (headersRaw) {
-    for (const [key, value] of Object.entries(headersRaw)) {
-      if (value !== undefined && value !== null) headers[key] = String(value)
-    }
-  }
-  const expiresAtMs = toFiniteNumber(r['expiresAtMs'] ?? r['expires_at_ms'])
-  return expiresAtMs === undefined ? { url, headers } : { url, headers, expiresAtMs }
-}
-
-/** Decode `GrokBotAttachmentUploadPart` (part number + byte range + signed target). */
-export function decodeGrokBotAttachmentUploadPart(raw: unknown): GrokBotAttachmentUploadPart | null {
-  const r = asRecord(raw)
-  if (!r) return null
-  const partNumber = toFiniteNumber(r['partNumber'] ?? r['part_number'])
-  const offsetBytes = toFiniteNumber(r['offsetBytes'] ?? r['offset_bytes'])
-  const sizeBytes = toFiniteNumber(r['sizeBytes'] ?? r['size_bytes'])
-  if (partNumber === undefined || offsetBytes === undefined || sizeBytes === undefined) return null
-  return {
-    partNumber,
-    offsetBytes,
-    sizeBytes,
-    target: decodeGrokBotAttachmentUploadRequestTarget(r['target'])
-  }
-}
-
-/** Decode `GrokBotAttachmentUploadPartChecksum` (part number + base64 SHA-256). */
-export function decodeGrokBotAttachmentUploadPartChecksum(
-  raw: unknown
-): GrokBotAttachmentUploadPartChecksum | null {
-  const r = asRecord(raw)
-  if (!r) return null
-  const partNumber = toFiniteNumber(r['partNumber'] ?? r['part_number'])
-  const checksumSha256 = toStringValue(r['checksumSha256'] ?? r['checksum_sha256'])
-  if (partNumber === undefined || !checksumSha256) return null
-  return { partNumber, checksumSha256 }
 }
 
 export interface GrokMainAuthLike {
@@ -885,7 +802,7 @@ export class GrokConnectClient {
 
   /**
    * Streams an agent attachment in chunks via `UploadGrokBotAgentAttachmentChunk`
-   * (Grok Bot.app v1.7.0) and returns the server path once fully received.
+   * (Grok Bot.app 0.79.3) and returns the server path once fully received.
    */
   async uploadAgentAttachment(req: {
     agentId: string
@@ -894,10 +811,13 @@ export class GrokConnectClient {
     bytes: Buffer
     chunkSize?: number
   }, signal?: AbortSignal): Promise<{ path: string; receivedBytes: number }> {
+    if (req.bytes.byteLength === 0) {
+      throw new Error('Cannot upload an empty attachment')
+    }
     const uploadId = randomUUID()
     const totalSize = req.bytes.byteLength
     const sha256Hex = createHash('sha256').update(req.bytes).digest('hex')
-    const chunkSize = Math.max(1, req.chunkSize ?? 8 * 1024 * 1024)
+    const chunkSize = Math.max(1, req.chunkSize ?? 4 * 1024 * 1024)
     let receivedBytes = 0
     let path = ''
     for (let offset = 0; offset < totalSize; offset += chunkSize) {
@@ -917,9 +837,14 @@ export class GrokConnectClient {
         'grokbot',
         signal
       )
-      receivedBytes = Number(
-        res['receivedBytes'] ?? res['received_bytes'] ?? offset + slice.byteLength
-      )
+      const receivedRaw = res['receivedBytes'] ?? res['received_bytes']
+      receivedBytes = typeof receivedRaw === 'number' ? receivedRaw : Number(receivedRaw)
+      const expected = offset + slice.byteLength
+      if (!Number.isFinite(receivedBytes) || receivedBytes !== expected) {
+        throw new Error(
+          `UploadGrokBotAgentAttachmentChunk received ${String(receivedRaw)} bytes, expected ${expected}`
+        )
+      }
       const resPath = res['path']
       if (typeof resPath === 'string' && resPath.trim() !== '') path = resPath
     }

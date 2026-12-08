@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   createCursorChecksum,
-  decodeGrokBotAttachmentUploadPart,
-  decodeGrokBotAttachmentUploadPartChecksum,
-  decodeGrokBotAttachmentUploadRequestTarget,
   GrokConnectClient,
   GrokConnectError,
   GROK_BOT_ATTACHMENT_UPLOAD_MODE,
@@ -441,7 +438,7 @@ describe('multipart attachment upload concurrency', () => {
 })
 
 
-describe('Grok attachment upload mode / part decoders (v1.7.0)', () => {
+describe('Grok attachment upload mode and refusal (0.79.3)', () => {
   it('parses numeric and JSON-name upload modes', () => {
     expect(parseAttachmentUploadMode(0)).toBe(GROK_BOT_ATTACHMENT_UPLOAD_MODE.UNSPECIFIED)
     expect(parseAttachmentUploadMode(1)).toBe(GROK_BOT_ATTACHMENT_UPLOAD_MODE.USE_BOX)
@@ -474,44 +471,10 @@ describe('Grok attachment upload mode / part decoders (v1.7.0)', () => {
     )
     expect(parseAttachmentUploadRefusal(9)).toBeUndefined()
   })
-
-  it('decodes a request target from camelCase and snake_case', () => {
-    expect(
-      decodeGrokBotAttachmentUploadRequestTarget({
-        url: 'https://storage.cursor.sh/part',
-        headers: { 'x-amz-acl': 'private' },
-        expires_at_ms: 42
-      })
-    ).toEqual({
-      url: 'https://storage.cursor.sh/part',
-      headers: { 'x-amz-acl': 'private' },
-      expiresAtMs: 42
-    })
-    expect(decodeGrokBotAttachmentUploadRequestTarget(null)).toBeNull()
-    expect(decodeGrokBotAttachmentUploadRequestTarget({ headers: {} })).toBeNull()
-  })
-
-  it('decodes upload parts and part checksums', () => {
-    const part = decodeGrokBotAttachmentUploadPart({
-      part_number: 1,
-      offset_bytes: 0,
-      size_bytes: 4096,
-      target: { url: 'https://storage.cursor.sh/part-1', headers: {} }
-    })
-    expect(part).toMatchObject({ partNumber: 1, offsetBytes: 0, sizeBytes: 4096 })
-    expect(part?.target?.url).toBe('https://storage.cursor.sh/part-1')
-
-    const checksum = decodeGrokBotAttachmentUploadPartChecksum({
-      partNumber: '2',
-      checksumSha256: 'c2hhMjU2LXN1bQ=='
-    })
-    expect(checksum).toEqual({ partNumber: 2, checksumSha256: 'c2hhMjU2LXN1bQ==' })
-    expect(decodeGrokBotAttachmentUploadPartChecksum({ partNumber: 1 })).toBeNull()
-  })
 })
 
 
-describe('Grok attachment upload refusal branch (v1.7.0 enum)', () => {
+describe('Grok attachment upload refusal branch (0.79.3 enum)', () => {
   it('rejects when Begin returns a refused mode by JSON enum name', async () => {
     const client = new GrokConnectClient({
       fetchImpl: (async () =>
@@ -536,7 +499,7 @@ describe('Grok attachment upload refusal branch (v1.7.0 enum)', () => {
 })
 
 
-describe('Grok attachment upload abort (v1.7.0)', () => {
+describe('Grok attachment upload abort (0.79.3)', () => {
   it('calls AbortGrokBotAttachmentUpload when the caller cancels mid-upload', async () => {
     const aborted: Array<{ url: string; body: Record<string, unknown> }> = []
     const controller = new AbortController()
@@ -631,7 +594,7 @@ describe('Grok attachment upload abort (v1.7.0)', () => {
 })
 
 
-describe('Grok agent attachment chunked upload (v1.7.0)', () => {
+describe('Grok agent attachment chunked upload (0.79.3)', () => {
   it('streams chunks via UploadGrokBotAgentAttachmentChunk and returns the path', async () => {
     const chunks: Array<Record<string, unknown>> = []
     const client = new GrokConnectClient({
@@ -671,5 +634,47 @@ describe('Grok agent attachment chunked upload (v1.7.0)', () => {
     expect(chunks[1]!['offset']).toBe('2')
     expect(Buffer.from(String(chunks[1]!['data']), 'base64')).toEqual(Buffer.from([3, 4]))
     expect(chunks[0]!['sha256_hex']).toBeTypeOf('string')
+  })
+
+  it('rejects an empty attachment without calling the chunk RPC', async () => {
+    const calls: string[] = []
+    const client = new GrokConnectClient({
+      fetchImpl: (async (input: string | URL | Request) => {
+        calls.push(String(input))
+        return new Response('{}', { status: 200 })
+      }) as typeof fetch,
+      auth: { accessToken: 'tok_redacted_test', machineId: 'machine-1' }
+    })
+
+    await expect(
+      client.uploadAgentAttachment({
+        agentId: 'agent-1',
+        fileName: 'empty.bin',
+        bytes: Buffer.alloc(0)
+      })
+    ).rejects.toThrow(/empty attachment/)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('fails when the server reports a short received_bytes count', async () => {
+    const client = new GrokConnectClient({
+      fetchImpl: (async (input: string | URL | Request) => {
+        const url = String(input)
+        if (url.endsWith('/UploadGrokBotAgentAttachmentChunk')) {
+          return new Response(JSON.stringify({ receivedBytes: 0 }), { status: 200 })
+        }
+        throw new Error(`Unexpected URL ${url}`)
+      }) as typeof fetch,
+      auth: { accessToken: 'tok_redacted_test', machineId: 'machine-1' }
+    })
+
+    await expect(
+      client.uploadAgentAttachment({
+        agentId: 'agent-1',
+        fileName: 'a.bin',
+        bytes: Buffer.from([1, 2, 3, 4]),
+        chunkSize: 2
+      })
+    ).rejects.toThrow(/received 0 bytes, expected 2/)
   })
 })
