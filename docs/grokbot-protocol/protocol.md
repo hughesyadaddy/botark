@@ -1,7 +1,7 @@
 # Grok Bot（xAI / Anysphere `sand`）协议分析
 
 > 来源：Antigravity 会话（2026-11-02，`0.78.1`）+ BotArk 二次深度逆向（2026-11-11，针对 `/Applications/Grok Bot.app` **`0.79.3`**，Electron `42.11.16`，内部代号 **sand**）。  
-> ConnectRPC 服务与消息字段直接提取自 `0.79.3` `app.asar` 内 `/dist/electron-main/proto.cjs`（共 **7 个 ConnectRPC Service**，其中 `aiserver.v1.GrokBotService` 已扩展至 **464 个 RPC**，`SandBoxService` **55 个 RPC**，`AgentStoreService` **25 个 RPC**，`DashboardService` **92 个 RPC**）。  
+> ConnectRPC 服务与消息字段直接提取自 `0.79.3` `app.asar` 内 `/dist/electron-main/proto.cjs`（共 **7 个 ConnectRPC Service**，其中 `aiserver.v1.GrokBotService` 已扩展至 **414 个 RPC**，`SandBoxService` **55 个 RPC**，`AgentStoreService` **25 个 RPC**，`DashboardService` **92 个 RPC**）。  
 > **所有 token / cookie / refresh / machine-id / 账号 UUID 已脱敏为 `REDACTED`。**
 
 ---
@@ -352,7 +352,7 @@ Host capabilities 缓存示例：
 
 ---
 
-## 10. `0.79.3` 全协议升级与 BotArk 落地清单（2026-11-11）
+## 10. `0.78.5` 全协议升级与 BotArk 落地清单（2026-11-11）
 
 1. **真实请求头与双轨鉴权**：
    - 真实 `User-Agent`: `Mozilla/5.0 ... AppleWebKit/537.36 (KHTML, like Gecko) Sand/0.78.5 Safari/537.36`（无 `Chrome/` / `Electron/` 伪装，无 `sec-fetch-*`）。

@@ -7,7 +7,7 @@
  * - UA: `Mozilla/5.0 (...) AppleWebKit/537.36 (KHTML, like Gecko) Sand/0.78.5 Safari/537.36`
  * - `x-sand-box-namespace: prod` (always present unless overridden)
  * - `x-cursor-checksum`: 6-byte timestamp XOR obfuscation + `machineId`
- * - Supports `GrokBotService` (464 RPCs), `SandBoxService` (55), `AgentStoreService` (25),
+ * - Supports `GrokBotService` (414 RPCs), `SandBoxService` (55), `AgentStoreService` (25),
  *   `DashboardService` (92), and `AiService` (8).
  */
 
