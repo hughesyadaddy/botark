@@ -1,13 +1,14 @@
 /**
- * Main-process ConnectRPC client for Grok Bot 0.78.5 (`aiserver.v1.*`).
+ * Main-process ConnectRPC client for Grok Bot 0.79.3 (`aiserver.v1.*`).
  * Runs in Electron main (Node fetch via per-account `proxyFetch`) so the
  * renderer never hits api2 CORS and never leaks the host's real IP.
  *
- * Matches Grok Bot.app 0.78.5 (`main-core.cjs` `X3` / `cwe` / `T_`):
- * - UA: `Mozilla/5.0 (...) AppleWebKit/537.36 (KHTML, like Gecko) Sand/0.78.5 Safari/537.36`
+ * Matches Grok Bot.app 0.79.3 (`main-core.cjs` `X3` / `cwe` / `T_`, internal sand client 1.1.0):
+ * - UA: `Mozilla/5.0 (...) AppleWebKit/537.36 (KHTML, like Gecko) Sand/1.1.0 Safari/537.36`
+ * - `x-cursor-client-version: 1.1.0` (internal sand client version, not the 0.79.3 bundle version)
  * - `x-sand-box-namespace: prod` (always present unless overridden)
  * - `x-cursor-checksum`: 6-byte timestamp XOR obfuscation + `machineId`
- * - Supports `GrokBotService` (414 RPCs), `SandBoxService` (55), `AgentStoreService` (25),
+ * - Supports `GrokBotService` (464 RPCs), `SandBoxService` (55), `AgentStoreService` (25),
  *   `DashboardService` (92), and `AiService` (8).
  */
 
@@ -26,19 +27,13 @@ export const GROK_SERVICES: Record<GrokServiceId, string> = {
   ai: 'aiserver.v1.AiService'
 }
 
-/**
- * Client version sent as `x-cursor-client-version` and in the `Sand/<version>` UA.
- * The real client never hardcodes this: `main-core.cjs` sets
- * `SAND_CLIENT_APP_VERSION = app.getVersion()` from its own `package.json`
- * (0.78.1 installed, 0.78.5 in the extracted bundle). Pinned to the verified
- * on-disk build; override via `GrokConnectClientOptions.clientVersion`.
- */
-export const GROK_SAND_CLIENT_VERSION = '0.78.5'
+/** Internal sand client version shipped in Grok Bot.app 0.79.3 (`main-core.cjs`). */
+export const GROK_SAND_CLIENT_VERSION = '1.1.0'
 
 /** Upper bound for a single Connect envelope payload on `WatchGrokBotTranscripts`. */
 export const MAX_WATCH_FRAME_BYTES = 4 * 1024 * 1024
 
-/** Protobuf enum values from `0.78.5` `proto.cjs`. */
+/** Protobuf enum values from `0.79.3` `proto.cjs`. */
 export const GROK_USER_MESSAGE_INITIATOR = {
   UNSPECIFIED: 0,
   USER: 1,
@@ -94,14 +89,70 @@ export class GrokConnectError extends Error {
   readonly status: number
   readonly code?: string
   readonly body: string
+  readonly retryAfterMs?: number
 
-  constructor(status: number, body: string, code?: string) {
+  constructor(status: number, body: string, code?: string, retryAfterMs?: number) {
     super(`Grok ConnectRPC ${status}${code ? ` (${code})` : ''}: ${body.slice(0, 240)}`)
     this.name = 'GrokConnectError'
     this.status = status
     this.body = body
     this.code = code
+    this.retryAfterMs = retryAfterMs !== undefined && Number.isFinite(retryAfterMs) && retryAfterMs > 0
+      ? retryAfterMs
+      : undefined
   }
+}
+
+function parseDurationMs(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value * 1000
+  if (typeof value === 'string') {
+    const match = /^(\d+(?:\.\d+)?)s$/.exec(value.trim())
+    if (match) return Number(match[1]) * 1000
+  }
+  if (value && typeof value === 'object') {
+    const rec = value as Record<string, unknown>
+    const seconds = Number(rec['seconds'] ?? 0)
+    const nanos = Number(rec['nanos'] ?? 0)
+    if (Number.isFinite(seconds) && (seconds > 0 || nanos > 0)) return seconds * 1000 + nanos / 1e6
+  }
+  return undefined
+}
+
+function parseRetryAfterMs(headers: Headers, body: string): number | undefined {
+  const header = headers.get('retry-after')?.trim()
+  if (header) {
+    if (/^\d+(?:\.\d+)?$/.test(header)) return Number(header) * 1000
+    const at = Date.parse(header)
+    if (Number.isFinite(at)) return Math.max(0, at - Date.now())
+  }
+  try {
+    const parsed = JSON.parse(body) as {
+      retryDelay?: unknown
+      retry_delay?: unknown
+      error?: { details?: unknown[] }
+      details?: unknown[]
+    }
+    const direct = parseDurationMs(parsed.retryDelay ?? parsed.retry_delay)
+    if (direct !== undefined) return direct
+    const details = [...(Array.isArray(parsed.details) ? parsed.details : []),
+      ...(Array.isArray(parsed.error?.details) ? parsed.error.details : [])]
+    for (const detail of details) {
+      if (!detail || typeof detail !== 'object') continue
+      const rec = detail as Record<string, unknown>
+      const type = String(rec['@type'] ?? rec['type'] ?? '')
+      if (type && !type.endsWith('RetryInfo')) continue
+      const delayMs = parseDurationMs(rec['retryDelay'] ?? rec['retry_delay'])
+      if (delayMs !== undefined) return delayMs
+    }
+  } catch {
+    /* plain error body */
+  }
+  return undefined
+}
+
+export function isGrokAuthError(error: unknown): boolean {
+  return error instanceof GrokConnectError &&
+    (error.status === 401 || error.code === 'unauthenticated')
 }
 
 type ChecksumFn = (machineId: string) => string
@@ -150,7 +201,7 @@ export function approximateCursorChecksum(machineId: string): string {
   return globalChecksumFn(machineId)
 }
 
-/** Exact UA from Grok Bot.app 0.78.5 `main-core.cjs` `cwe(e)` (no Chrome/Electron tokens). */
+/** UA from Grok Bot.app 0.79.3 `main-core.cjs` `cwe(e)` (no Chrome/Electron tokens; Sand/1.1.0 by default). */
 export function sandUserAgent(
   clientOs: string,
   clientVersion: string = GROK_SAND_CLIENT_VERSION
@@ -214,6 +265,39 @@ export interface UploadedAttachmentRef {
   contentType: string
 }
 
+/** Run async work over `items` with bounded concurrency, stopping early on the first failure. */
+export async function mapWithConcurrency<T>(
+  items: readonly T[],
+  concurrency: number,
+  fn: (item: T, index: number) => Promise<void>,
+  signal?: AbortSignal
+): Promise<void> {
+  let next = 0
+  let failed: unknown
+  let hasFailed = false
+  const worker = async () => {
+    while (!hasFailed) {
+      signal?.throwIfAborted()
+      const index = next++
+      if (index >= items.length) return
+      try {
+        await fn(items[index]!, index)
+      } catch (error) {
+        if (!hasFailed) {
+          hasFailed = true
+          failed = error
+        }
+        return
+      }
+    }
+  }
+  const workers = Math.max(1, Math.min(concurrency, items.length))
+  await Promise.all(Array.from({ length: workers }, () => worker()))
+  if (hasFailed) throw failed
+}
+
+export const GROK_MULTIPART_PUT_CONCURRENCY = 3
+
 export class GrokConnectClient {
   private readonly baseUrl: string
   private readonly opts: GrokConnectClientOptions
@@ -241,9 +325,12 @@ export class GrokConnectClient {
     let lastErr: unknown
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       if (attempt > 0) {
-        const delayMs = Math.round(
+        const backoffMs = Math.round(
           350 * Math.pow(1.8, attempt - 1) * (0.85 + Math.random() * 0.3)
         )
+        const delayMs = lastErr instanceof GrokConnectError && lastErr.retryAfterMs
+          ? Math.min(15_000, Math.max(backoffMs, lastErr.retryAfterMs))
+          : backoffMs
         await delay(delayMs, undefined, { signal })
       }
       signal?.throwIfAborted()
@@ -264,7 +351,7 @@ export class GrokConnectClient {
           } catch {
             /* plain body */
           }
-          const err = new GrokConnectError(res.status, text, code)
+          const err = new GrokConnectError(res.status, text, code, parseRetryAfterMs(res.headers, text))
           if (
             (res.status === 429 ||
               res.status === 502 ||
@@ -307,7 +394,7 @@ export class GrokConnectClient {
   }
 
   /**
-   * Proto-accurate `SendGrokBotUserMessage` (0.78.5):
+   * Proto-accurate `SendGrokBotUserMessage` (0.79.3):
    * - `initiator`: 1 (`GROK_BOT_USER_MESSAGE_INITIATOR_USER`)
    * - `source`: 1 (`GROK_BOT_MESSAGE_SOURCE_DESKTOP`)
    * - `send_source`: 1 (`GROK_BOT_SEND_SOURCE_CHAT`)
@@ -456,7 +543,7 @@ export class GrokConnectClient {
       const parts = Array.isArray(presigned['parts'])
         ? (presigned['parts'] as Array<Record<string, unknown>>)
         : []
-      for (const p of parts) {
+      await mapWithConcurrency(parts, GROK_MULTIPART_PUT_CONCURRENCY, async (p) => {
         const partNumber = Number(p['partNumber'] ?? p['part_number'] ?? 1)
         const offset = Number(
           p['offsetBytes'] ?? p['offset_bytes'] ?? (partNumber - 1) * partSize
@@ -477,7 +564,7 @@ export class GrokConnectClient {
         if (!putRes.ok) {
           throw new Error(`Attachment multipart PUT failed (${putRes.status})`)
         }
-      }
+      }, signal)
     } else {
       let target = putTarget
       if (!target?.url) {
@@ -824,7 +911,7 @@ export class GrokConnectClient {
       } catch {
         /* ignore */
       }
-      throw new GrokConnectError(res.status, text, code)
+      throw new GrokConnectError(res.status, text, code, parseRetryAfterMs(res.headers, text))
     }
     if (!res.body) return
     const reader = res.body.getReader()
@@ -872,20 +959,22 @@ export class GrokConnectClient {
             chunks = [Buffer.concat(chunks, bufferedBytes)]
           }
           const frame = chunks[0]!
-          const payload = Buffer.from(frame.subarray(5, frameLength))
+          const payload = frame.subarray(5, frameLength)
           bufferedBytes -= frameLength
           chunks = bufferedBytes > 0 ? [frame.subarray(frameLength)] : []
           if (flags & 0x02) {
             if (payload.length) {
+              const rawTrailer = payload.toString('utf8')
               try {
-                const trailer = JSON.parse(payload.toString('utf8')) as {
+                const trailer = JSON.parse(rawTrailer) as {
                   error?: { code?: string; message?: string }
                 }
                 if (trailer.error) {
                   throw new GrokConnectError(
                     0,
                     trailer.error.message ?? 'watch ended with error',
-                    trailer.error.code
+                    trailer.error.code,
+                    parseRetryAfterMs(new Headers(), rawTrailer)
                   )
                 }
               } catch (error) {

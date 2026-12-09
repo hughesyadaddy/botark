@@ -18,11 +18,11 @@ function encodeConnectFrame(flag: number, payload: unknown): Buffer {
   return Buffer.concat([header, body])
 }
 
-describe('GrokConnectClient (Sand 0.78.5 wire protocol)', () => {
-  it('builds authentic Sand/0.78.5 User-Agent without fake Chrome/Electron suffixes', () => {
-    const ua = sandUserAgent('darwin', '0.78.5')
+describe('GrokConnectClient (Sand 0.79.3 wire protocol)', () => {
+  it('builds authentic Sand/0.79.3 User-Agent without fake Chrome/Electron suffixes', () => {
+    const ua = sandUserAgent('darwin', '0.79.3')
     expect(ua).toBe(
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Sand/0.78.5 Safari/537.36'
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Sand/0.79.3 Safari/537.36'
     )
     expect(ua).not.toContain('Chrome/')
     expect(ua).not.toContain('Electron/')
@@ -35,7 +35,7 @@ describe('GrokConnectClient (Sand 0.78.5 wire protocol)', () => {
     expect(checksum.slice(0, checksum.length - machineId.length)).toHaveLength(8)
   })
 
-  it('sends Sand 0.78.5 headers, x-sand-box-namespace: prod, and valid SendGrokBotUserMessage enum', async () => {
+  it('sends Sand 0.79.3 headers, x-sand-box-namespace: prod, and valid SendGrokBotUserMessage enum', async () => {
     const calls: Array<{ url: string; init: RequestInit }> = []
     const mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: String(input), init: init ?? {} })
@@ -335,5 +335,100 @@ describe('GrokConnectClient (Sand 0.78.5 wire protocol)', () => {
 
     expect(seen).toEqual([expected])
     expect(elapsedMs).toBeLessThan(500)
+  })
+
+  it('surfaces Retry-After and Connect RetryInfo on rate-limited stream calls and trailers', async () => {
+    const rateLimited = new GrokConnectClient({
+      auth: { accessToken: 'fixture' },
+      fetchImpl: async () => new Response(
+        JSON.stringify({
+          code: 'resource_exhausted',
+          details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '7.5s' }]
+        }),
+        { status: 429, headers: { 'retry-after': '4', 'content-type': 'application/json' } }
+      )
+    })
+    const httpErr = await rateLimited.watchTranscripts({ cursors: [] }).next().catch((error: unknown) => error)
+    expect(httpErr).toBeInstanceOf(GrokConnectError)
+    expect((httpErr as GrokConnectError).retryAfterMs).toBe(4000)
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encodeConnectFrame(0x02, {
+          error: {
+            code: 'resource_exhausted',
+            message: 'quota',
+            details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '9s' }]
+          }
+        }))
+        controller.close()
+      }
+    })
+    const streamClient = new GrokConnectClient({
+      auth: { accessToken: 'fixture' },
+      fetchImpl: async () => new Response(stream)
+    })
+    const streamErr = await (async () => {
+      try {
+        for await (const _frame of streamClient.watchTranscripts({ cursors: [] })) { /* drain */ }
+        return undefined
+      } catch (error) {
+        return error
+      }
+    })()
+    expect(streamErr).toBeInstanceOf(GrokConnectError)
+    expect((streamErr as GrokConnectError).retryAfterMs).toBe(9000)
+  })
+})
+
+describe('multipart attachment upload concurrency', () => {
+  it('uploads multipart parts with bounded concurrency instead of sequentially', async () => {
+    let inFlight = 0
+    let maxInFlight = 0
+    const putOrder: string[] = []
+    const bytes = Buffer.alloc(6 * 1024 * 1024, 7)
+    const client = new GrokConnectClient({
+      auth: { accessToken: 'fixture' },
+      fetchImpl: (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input)
+        if (url.endsWith('/BeginGrokBotAttachmentUpload')) {
+          return Response.json({ mode: 3, uploadToken: 'up_multi', partSizeBytes: 1024 * 1024 })
+        }
+        if (url.endsWith('/PresignGrokBotAttachmentUploadParts')) {
+          const body = JSON.parse(String(init?.body)) as { parts: Array<{ part_number: number }> }
+          return Response.json({
+            parts: body.parts.map((p) => ({
+              partNumber: p.part_number,
+              offsetBytes: (p.part_number - 1) * 1024 * 1024,
+              sizeBytes: 1024 * 1024,
+              target: { url: `https://storage.cursor.sh/part-${p.part_number}` }
+            }))
+          })
+        }
+        if (url.endsWith('/CompleteGrokBotAttachmentUpload')) {
+          return Response.json({ alias: 'store://agent-1/big.bin', fileName: 'big.bin', sizeBytes: bytes.length })
+        }
+        if (init?.method === 'PUT') {
+          inFlight++
+          maxInFlight = Math.max(maxInFlight, inFlight)
+          await new Promise((resolve) => setTimeout(resolve, 25))
+          putOrder.push(url)
+          inFlight--
+          return new Response('', { status: 200 })
+        }
+        throw new Error(`Unexpected URL ${url}`)
+      }) as typeof fetch
+    })
+
+    const out = await client.uploadAttachment({
+      agentId: 'agent-1',
+      fileName: 'big.bin',
+      mimeType: 'application/octet-stream',
+      bytes
+    })
+    expect(out.alias).toBe('store://agent-1/big.bin')
+    expect(putOrder).toHaveLength(6)
+    expect(maxInFlight).toBeGreaterThan(1)
+    expect(maxInFlight).toBeLessThanOrEqual(3)
   })
 })
