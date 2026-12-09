@@ -753,7 +753,6 @@ export class GrokConnectClient {
       signal
     )
   }
-
   async uploadAgentFile(req: {
     agentId: string
     fileName: string
@@ -807,69 +806,6 @@ export class GrokConnectClient {
       name: finalName,
       path: String(fileObj['path'] ?? finalName)
     }
-  }
-
-  /**
-   * Streams an agent attachment in chunks via `UploadGrokBotAgentAttachmentChunk`.
-   *
-   * This RPC exists in `proto.cjs` but has no caller in the 0.78.1/0.78.5
-   * bundles (the app uploads via presigned PUT — see `uploadAttachment`), so
-   * `received_bytes` semantics are unverified and this helper is additive
-   * surface that is not wired into the send path.
-   */
-  async uploadAgentAttachment(req: {
-    agentId: string
-    sessionId?: string
-    fileName: string
-    bytes: Buffer
-    chunkSize?: number
-  }, signal?: AbortSignal): Promise<{ path: string; receivedBytes: number }> {
-    if (req.bytes.byteLength === 0) {
-      throw new Error('Cannot upload an empty attachment')
-    }
-    const uploadId = randomUUID()
-    const totalSize = req.bytes.byteLength
-    // `sha256_hex` is the whole-file hash, sent once on the first chunk.
-    const sha256Hex = createHash('sha256').update(req.bytes).digest('hex')
-    // 4 MiB default matches the app's own read chunk (`4 * 1024 * 1024` in
-    // main-app.cjs); callers may override but should stay reasonable.
-    const chunkSize = Math.max(1, req.chunkSize ?? 4 * 1024 * 1024)
-    let receivedBytes = 0
-    let path = ''
-    for (let offset = 0; offset < totalSize; offset += chunkSize) {
-      const slice = req.bytes.subarray(offset, Math.min(offset + chunkSize, totalSize))
-      const res = await this.unary<Record<string, unknown>, Record<string, unknown>>(
-        'UploadGrokBotAgentAttachmentChunk',
-        {
-          agent_id: req.agentId,
-          upload_id: uploadId,
-          file_name: req.fileName,
-          offset: String(offset),
-          total_size: String(totalSize),
-          data: slice.toString('base64'),
-          ...(offset === 0 ? { sha256_hex: sha256Hex } : {}),
-          ...(req.sessionId ? { session_id: req.sessionId } : {})
-        },
-        'grokbot',
-        signal
-      )
-      const receivedRaw = res['receivedBytes'] ?? res['received_bytes']
-      receivedBytes = typeof receivedRaw === 'number' ? receivedRaw : Number(receivedRaw)
-      // `UploadGrokBotAgentAttachmentChunk` has no caller in the 0.78.1/0.78.5
-      // bundles, so cumulative-vs-per-chunk semantics of `received_bytes` are
-      // unverified. Only sanity-check the final chunk (that bytes arrived);
-      // the server's own SIZE_MISMATCH refusal catches a genuinely short upload.
-      const isLastChunk = offset + slice.byteLength >= totalSize
-      if (isLastChunk && (!Number.isFinite(receivedBytes) || receivedBytes <= 0)) {
-        throw new Error(
-          `UploadGrokBotAgentAttachmentChunk reported no bytes received on the final chunk`
-        )
-      }
-      const resPath = res['path']
-      if (typeof resPath === 'string' && resPath.trim() !== '') path = resPath
-    }
-    if (!path) throw new Error('UploadGrokBotAgentAttachmentChunk returned no path')
-    return { path, receivedBytes }
   }
 
   resolveAttachmentReads(req: { agentId: string; sessionId?: string; paths: string[] }, signal?: AbortSignal) {
